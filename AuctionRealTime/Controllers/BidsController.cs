@@ -1,9 +1,11 @@
 using System.Security.Claims;
 using AuctionRealTime.Data;
+using AuctionRealTime.Hubs;
 using AuctionRealTime.Models;
 using AuctionRealTime.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 
 namespace AuctionRealTime.Controllers;
@@ -17,11 +19,16 @@ public class BidsController : ControllerBase
 {
     private readonly AppDbContext _db;
     private readonly RedisBiddingService _redisService;
+    private readonly IHubContext<AuctionHub> _hubContext;
 
-    public BidsController(AppDbContext db, RedisBiddingService redisService)
+    public BidsController(
+        AppDbContext db,
+        RedisBiddingService redisService,
+        IHubContext<AuctionHub> hubContext)
     {
         _db = db;
         _redisService = redisService;
+        _hubContext = hubContext;
     }
 
     [HttpPost]
@@ -52,7 +59,7 @@ public class BidsController : ControllerBase
         if (!result.Success)
             return Conflict(new { message = result.ErrorMessage });
 
-        // Сохраняем ставку в историю PostgreSQL и синхронизируем текущую цену
+        // Сохраняем ставку в историю PostgreSQL
         var bid = new Bid
         {
             LotId = lot.Id,
@@ -68,6 +75,18 @@ public class BidsController : ControllerBase
         lot.WinnerId = userId;
 
         await _db.SaveChangesAsync();
+
+        // Мгновенно рассылаем обновление всем зрителям этого лота через SignalR
+        await _hubContext.Clients.Group(lot.Id.ToString()).SendAsync("BidPlaced", new
+        {
+            lotId = lot.Id,
+            newPrice = result.NewPrice,
+            leaderUsername = username,
+            endTime = result.EndTimeUtc,
+            wasExtended = result.WasExtended,
+            isAutoBid = false,
+            createdAt = bid.CreatedAt
+        });
 
         return Ok(new
         {
