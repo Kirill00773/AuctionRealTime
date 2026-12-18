@@ -18,6 +18,7 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 builder.Services.AddSingleton<IConnectionMultiplexer>(_ =>
     ConnectionMultiplexer.Connect(builder.Configuration.GetConnectionString("Redis")!));
 builder.Services.AddScoped<RedisBiddingService>();
+builder.Services.AddHostedService<AuctionWorker>();
 
 // 2. Настраиваем JWT-авторизацию
 var jwtKey = builder.Configuration["Jwt:Key"]!;
