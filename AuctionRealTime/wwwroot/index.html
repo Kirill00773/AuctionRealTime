@@ -1,0 +1,838 @@
+﻿<!DOCTYPE html>
+<html lang="ru" data-bs-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AuctionRT — Онлайн-аукционы</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Pixelify+Sans:wght@500;600;700&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        :root {
+            --bg-dark: #111113;
+            --bg-header: #141417;
+            --bg-elevated: #1d1d22;
+            --border-color: #27272e;
+            --accent-lime: #8fd129;
+            --accent-lime-hover: #9ee036;
+            --accent-purple: #8942e5;
+            --accent-purple-hover: #762bd9;
+            --text-main: #efeff1;
+            --text-muted: #8b8b96;
+        }
+
+        body {
+            background-color: var(--bg-dark);
+            background-image: radial-gradient(#262630 1.5px, transparent 1.5px), radial-gradient(#1f1f27 1.5px, transparent 1.5px);
+            background-size: 48px 48px;
+            background-position: 0 0, 24px 24px;
+            color: var(--text-main);
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            min-height: 100vh;
+        }
+
+        .pixel-font {
+            font-family: 'Pixelify Sans', monospace;
+        }
+
+        @keyframes nickShimmer {
+            0% {
+                background-position: 0% 50%;
+            }
+
+            100% {
+                background-position: 200% 50%;
+            }
+        }
+
+        .shimmer-nick {
+            color: #efeff1;
+            font-weight: 600;
+        }
+
+        
+        .top-nav {
+            height: 60px;
+            background-color: var(--bg-header);
+            border-bottom: 1px solid var(--border-color);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            padding: 0 22px;
+        }
+
+        .brand-logo {
+            font-family: 'Pixelify Sans', sans-serif;
+            font-size: 23px;
+            font-weight: 700;
+            color: #ffffff;
+            text-decoration: none;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            text-shadow: 2px 2px 0px #6d28d9;
+        }
+
+        .brand-pixel-icon {
+            width: 28px;
+            height: 28px;
+            background: var(--accent-lime);
+            border-radius: 5px;
+            display: grid;
+            place-items: center;
+            color: #111113;
+            box-shadow: 2px 2px 0px #7c3aed;
+            font-weight: 800;
+            font-size: 16px;
+        }
+
+        .search-box {
+            background-color: #212126;
+            border: 1px solid #2e2e36;
+            border-radius: 6px;
+            display: flex;
+            align-items: center;
+            padding: 5px 14px;
+            width: 100%;
+            max-width: 460px;
+            transition: border-color 0.15s;
+        }
+
+            .search-box:focus-within {
+                border-color: var(--accent-purple);
+            }
+
+            .search-box input {
+                background: transparent;
+                border: none;
+                outline: none;
+                color: var(--text-main);
+                font-size: 14px;
+                width: 100%;
+            }
+
+        .btn-lime {
+            background-color: var(--accent-lime);
+            color: #0e100b;
+            font-weight: 700;
+            font-size: 13.5px;
+            border: none;
+            border-radius: 6px;
+            padding: 8px 16px;
+            transition: background-color 0.15s, transform 0.1s;
+        }
+
+            .btn-lime:hover {
+                background-color: var(--accent-lime-hover);
+                color: #0e100b;
+            }
+
+            .btn-lime:active {
+                transform: translateY(1px);
+            }
+
+        .btn-purple {
+            background-color: var(--accent-purple);
+            color: #ffffff;
+            font-weight: 600;
+            font-size: 13.5px;
+            border: none;
+            border-radius: 6px;
+            padding: 8px 18px;
+            box-shadow: 0 3px 0 #4c1d95;
+            transition: background-color 0.15s, transform 0.1s;
+        }
+
+            .btn-purple:hover {
+                background-color: var(--accent-purple-hover);
+                color: #fff;
+            }
+
+            .btn-purple:active {
+                transform: translateY(2px);
+                box-shadow: 0 1px 0 #4c1d95;
+            }
+
+        /* Боковое меню */
+        .app-layout {
+            display: flex;
+            min-height: calc(100vh - 60px);
+        }
+
+        .sidebar {
+            width: 220px;
+            background-color: var(--bg-header);
+            border-right: 1px solid var(--border-color);
+            padding: 16px 12px;
+            display: flex;
+            flex-direction: column;
+            flex-shrink: 0;
+        }
+
+        .nav-item-btn {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            width: 100%;
+            background: transparent;
+            border: none;
+            color: var(--text-muted);
+            font-size: 14px;
+            font-weight: 500;
+            padding: 9px 10px;
+            border-radius: 8px;
+            margin-bottom: 4px;
+            text-align: left;
+            text-decoration: none;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+
+            .nav-item-btn:hover {
+                background-color: #1e1e24;
+                color: #fff;
+            }
+
+            .nav-item-btn.active {
+                background-color: #21241c;
+                color: #ffffff;
+                font-weight: 600;
+            }
+
+        .nav-icon-wrap {
+            width: 28px;
+            height: 28px;
+            border-radius: 6px;
+            display: grid;
+            place-items: center;
+            background: #202026;
+            color: var(--text-muted);
+        }
+
+        .nav-item-btn.active .nav-icon-wrap {
+            background: rgba(143, 209, 41, 0.18);
+            color: var(--accent-lime);
+        }
+
+        .main-content {
+            flex-grow: 1;
+            padding: 22px 28px;
+        }
+
+        /* Полоса фильтров (чистая, как в 1-м примере) */
+        .controls-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 22px;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
+        .tab-bar {
+            display: flex;
+            gap: 22px;
+        }
+
+        .tab-link {
+            background: none;
+            border: none;
+            color: var(--text-muted);
+            font-size: 14.5px;
+            font-weight: 500;
+            padding: 4px 2px 8px 2px;
+            border-bottom: 2px solid transparent;
+            cursor: pointer;
+            transition: color 0.15s;
+        }
+
+            .tab-link:hover {
+                color: #fff;
+            }
+
+            .tab-link.active {
+                color: #ffffff;
+                font-weight: 600;
+                border-bottom-color: var(--accent-lime);
+            }
+
+        .sort-select {
+            background-color: #1b1b20;
+            border: 1px solid var(--border-color);
+            color: var(--text-muted);
+            font-size: 13px;
+            border-radius: 6px;
+            padding: 6px 12px;
+            outline: none;
+            cursor: pointer;
+        }
+
+            .sort-select:focus {
+                border-color: var(--accent-purple);
+                color: #fff;
+            }
+
+        /* Лёгкая «безрамочная» карточка как на 1-м скрине */
+        .stream-card {
+            display: flex;
+            flex-direction: column;
+            text-decoration: none;
+            color: inherit;
+            height: 100%;
+            group: card;
+        }
+
+        .thumb-wrap {
+            position: relative;
+            aspect-ratio: 16 / 9.5;
+            background-color: #18181d;
+            border-radius: 10px;
+            overflow: hidden;
+            border: 1px solid #26262f;
+            margin-bottom: 10px;
+            transition: border-color 0.15s, transform 0.15s, box-shadow 0.15s;
+        }
+
+        .stream-card:hover .thumb-wrap {
+            border-color: var(--accent-purple);
+            transform: translateY(-2px);
+            box-shadow: 0 0 0 1px var(--accent-purple), 4px 4px 0px rgba(137, 66, 229, 0.35);
+        }
+
+        .thumb-wrap img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .pill-live {
+            position: absolute;
+            top: 8px;
+            left: 8px;
+            background-color: var(--accent-lime);
+            color: #0d1008;
+            font-size: 11px;
+            font-weight: 700;
+            padding: 3px 8px;
+            border-radius: 20px;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .pill-closed {
+            position: absolute;
+            top: 8px;
+            left: 8px;
+            background-color: rgba(20, 20, 24, 0.85);
+            border: 1px solid #353540;
+            color: #a1a1aa;
+            font-size: 11px;
+            font-weight: 600;
+            padding: 3px 8px;
+            border-radius: 20px;
+        }
+
+        .pill-timer {
+            position: absolute;
+            bottom: 8px;
+            right: 8px;
+            background-color: rgba(14, 14, 18, 0.9);
+            border: 1px solid #2f2f3a;
+            color: #fff;
+            font-family: 'Pixelify Sans', monospace;
+            font-size: 13px;
+            padding: 2px 8px;
+            border-radius: 5px;
+        }
+
+        .timer-urgent {
+            border-color: #f43f5e;
+            color: #fb7185;
+        }
+
+        .meta-author {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 5px;
+        }
+
+        .avatar-circle {
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #8942e5, #4c1d95);
+            color: #fff;
+            font-family: 'Pixelify Sans', sans-serif;
+            font-size: 12px;
+            font-weight: 700;
+            display: grid;
+            place-items: center;
+            text-transform: uppercase;
+        }
+
+        .author-name {
+            font-size: 13px;
+            color: #b4b4c0;
+            font-weight: 500;
+        }
+
+        .card-heading {
+            font-size: 15px;
+            font-weight: 600;
+            color: #ffffff;
+            margin-bottom: 3px;
+            line-height: 1.3;
+        }
+
+        .stream-card:hover .card-heading {
+            color: var(--accent-lime);
+        }
+
+        .card-sub {
+            font-size: 13px;
+            color: var(--text-muted);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            margin-bottom: 8px;
+        }
+
+        .card-stats {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 12.5px;
+            color: var(--text-muted);
+            margin-top: auto;
+        }
+
+        .pixel-price {
+            font-family: 'Pixelify Sans', sans-serif;
+            font-size: 19px;
+            font-weight: 700;
+            color: #ffffff;
+        }
+
+        .balance-pill {
+            background-color: #1c1c22;
+            border: 1px solid #2c2c35;
+            padding: 5px 12px;
+            border-radius: 6px;
+            font-size: 13px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .balance-num {
+            font-family: 'Pixelify Sans', sans-serif;
+            font-size: 15px;
+            color: var(--accent-lime);
+            font-weight: 700;
+        }
+
+
+        .modal-content {
+            background-color: #141418;
+            border: 1px solid #2b2b34;
+            border-radius: 8px;
+            box-shadow: 0 12px 40px rgba(0, 0, 0, 0.65);
+        }
+
+        .form-control {
+            background-color: #111114;
+            border: 1px solid #32323d;
+            color: #fff;
+        }
+
+            .form-control:focus {
+                background-color: #111114;
+                border-color: var(--accent-purple);
+                color: #fff;
+                box-shadow: none;
+            }
+
+        @media (max-width: 768px) {
+            .sidebar {
+                display: none;
+            }
+
+            .main-content {
+                padding: 16px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <header class="top-nav d-flex align-items-center justify-content-between gap-3">
+        <a href="/" class="brand-logo">
+            <div class="brand-pixel-icon">A</div>
+            <span>AuctionRT</span>
+        </a>
+
+        <div class="search-box d-none d-sm-flex">
+            <input type="text" id="searchInput" placeholder="Поиск" oninput="renderLots()">
+            <svg width="17" height="17" fill="none" stroke="#8b8b96" stroke-width="2" viewBox="0 0 24 24">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+        </div>
+
+        <div class="d-flex align-items-center gap-2" id="authPanel"></div>
+    </header>
+
+    <div class="app-layout">
+        <aside class="sidebar">
+            <button class="nav-item-btn active" id="side-all" onclick="loadLots('')">
+                <div class="nav-icon-wrap">
+                    <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <rect x="3" y="3" width="7" height="7"></rect>
+                        <rect x="14" y="3" width="7" height="7"></rect>
+                        <rect x="14" y="14" width="7" height="7"></rect>
+                        <rect x="3" y="14" width="7" height="7"></rect>
+                    </svg>
+                </div>
+                Лента
+            </button>
+            <button class="nav-item-btn" id="side-active" onclick="loadLots('Active')">
+                <div class="nav-icon-wrap">
+                    <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+                    </svg>
+                </div>
+                Активные
+            </button>
+            <button class="nav-item-btn" id="side-finished" onclick="loadLots('Finished')">
+                <div class="nav-icon-wrap">
+                    <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <polyline points="20 6 9 17 4 12"></polyline>
+                    </svg>
+                </div>
+                Завершенные
+            </button>
+
+            <div class="mt-auto pt-3 border-top" style="border-color: var(--border-color) !important;">
+                <a class="nav-item-btn" href="/swagger" target="_blank">
+                    <div class="nav-icon-wrap">
+                        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <circle cx="12" cy="12" r="10"></circle>
+                            <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path>
+                            <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                        </svg>
+                    </div>
+                    Swagger API
+                </a>
+            </div>
+        </aside>
+
+        <main class="main-content">
+            <div class="controls-bar">
+                <div class="tab-bar">
+                    <button class="tab-link active" id="tab-all" onclick="loadLots('')">Все</button>
+                    <button class="tab-link" id="tab-active" onclick="loadLots('Active')">Идут торги</button>
+                    <button class="tab-link" id="tab-finished" onclick="loadLots('Finished')">Архив</button>
+                </div>
+
+                <select id="sortSelect" class="sort-select" onchange="renderLots()">
+                    <option value="newest">Сначала новые</option>
+                    <option value="ending">Скоро закроются</option>
+                    <option value="priceAsc">Дешевле</option>
+                    <option value="priceDesc">Дороже</option>
+                </select>
+            </div>
+
+            <div class="row g-4" id="lotsContainer">
+                <div class="text-center py-5 text-muted">Загрузка...</div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Модалка Входа -->
+    <div class="modal fade" id="authModal" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered" style="max-width: 390px;">
+            <div class="modal-content">
+                <div class="modal-header border-bottom" style="border-color: var(--border-color) !important;">
+                    <h5 class="modal-title pixel-font fw-bold">Вход в AuctionRT</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div id="authError" class="alert alert-danger py-2 small d-none"></div>
+                    <div class="mb-3">
+                        <label class="form-label small text-muted">Логин</label>
+                        <input type="text" id="authUsername" class="form-control" placeholder="vasya">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small text-muted">Пароль</label>
+                        <input type="password" id="authPassword" class="form-control" placeholder="1234">
+                    </div>
+                    <div class="small p-2 rounded mb-3" style="background: #111114; border: 1px dashed #32323d; color: #8e8e9b;">
+                        Демо: <b class="text-white">vasya / 1234</b> и <b class="text-white">petya / 1234</b>
+                    </div>
+                    <div class="d-grid gap-2">
+                        <button class="btn-purple w-100" onclick="submitAuth('login')">Войти</button>
+                        <button class="btn btn-outline-secondary btn-sm mt-1" onclick="submitAuth('register')">Создать аккаунт</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Модалка Создания лота -->
+    <div class="modal fade" id="createLotModal" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header border-bottom" style="border-color: var(--border-color) !important;">
+                    <h5 class="modal-title pixel-font fw-bold">Новый лот</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div id="lotError" class="alert alert-danger py-2 small d-none"></div>
+                    <div class="mb-3">
+                        <label class="form-label small text-muted">Название товара</label>
+                        <input type="text" id="lotTitle" class="form-control" placeholder="Например: Клавиатура Keychron K2">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small text-muted">Описание</label>
+                        <textarea id="lotDesc" class="form-control" rows="2"></textarea>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small text-muted">Ссылка на картинку (необязательно)</label>
+                        <input type="text" id="lotImg" class="form-control" placeholder="https://...">
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-4">
+                            <label class="form-label small text-muted">Старт (₽)</label>
+                            <input type="number" id="lotStartPrice" class="form-control" value="5000">
+                        </div>
+                        <div class="col-4">
+                            <label class="form-label small text-muted">Шаг (₽)</label>
+                            <input type="number" id="lotStep" class="form-control" value="500">
+                        </div>
+                        <div class="col-4">
+                            <label class="form-label small text-muted">Минут</label>
+                            <input type="number" id="lotDuration" class="form-control" value="3">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer border-0 pt-0 px-4 pb-4">
+                    <button class="btn-lime w-100" onclick="createLot()">Опубликовать</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        let currentLots = [];
+        let currentFilter = '';
+
+        function parseUtc(dateStr) {
+            return new Date(dateStr.endsWith('Z') ? dateStr : dateStr + 'Z');
+        }
+
+        function formatMoney(val) {
+            return Number(val).toLocaleString('ru-RU') + ' ₽';
+        }
+
+        async function refreshUserPanel() {
+            const panel = document.getElementById('authPanel');
+            const token = localStorage.getItem('token');
+
+            if (!token) {
+                panel.innerHTML = `<button class="btn-purple" data-bs-toggle="modal" data-bs-target="#authModal">Войти</button>`;
+                return;
+            }
+
+            try {
+                const res = await fetch('/api/auth/me', { headers: { 'Authorization': 'Bearer ' + token } });
+                if (!res.ok) throw new Error();
+                const user = await res.json();
+                localStorage.setItem('username', user.username);
+                localStorage.setItem('userId', user.id);
+
+                panel.innerHTML = `
+                        <button class="btn-lime" data-bs-toggle="modal" data-bs-target="#createLotModal">+ Новый лот</button>
+                        <div class="balance-pill d-none d-md-flex">
+                            <span class="text-muted">${user.username}</span>
+                            <span class="balance-num">${formatMoney(user.balance)}</span>
+                        </div>
+                        <button class="btn btn-outline-secondary btn-sm" onclick="logout()">Выйти</button>
+                    `;
+            } catch {
+                logout();
+            }
+        }
+
+        function logout() {
+            localStorage.clear();
+            refreshUserPanel();
+        }
+
+        async function submitAuth(mode) {
+            const username = document.getElementById('authUsername').value.trim();
+            const password = document.getElementById('authPassword').value.trim();
+            const errBox = document.getElementById('authError');
+            errBox.classList.add('d-none');
+
+            const res = await fetch(`/api/auth/${mode}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ username, password })
+            });
+
+            if (!res.ok) {
+                errBox.textContent = await res.text();
+                errBox.classList.remove('d-none');
+                return;
+            }
+
+            const data = await res.json();
+            localStorage.setItem('token', data.token);
+            localStorage.setItem('username', data.username);
+            localStorage.setItem('userId', data.userId);
+
+            bootstrap.Modal.getInstance(document.getElementById('authModal')).hide();
+            refreshUserPanel();
+        }
+
+        async function loadLots(status = '') {
+            currentFilter = status;
+
+            document.querySelectorAll('.nav-item-btn, .tab-link').forEach(el => el.classList.remove('active'));
+            const suffix = status === 'Active' ? 'active' : (status === 'Finished' ? 'finished' : 'all');
+            document.getElementById(`side-${suffix}`)?.classList.add('active');
+            document.getElementById(`tab-${suffix}`)?.classList.add('active');
+
+            const url = status ? `/api/lots?status=${status}` : '/api/lots';
+            const res = await fetch(url);
+            currentLots = await res.json();
+            renderLots();
+        }
+
+        function renderLots() {
+            const container = document.getElementById('lotsContainer');
+            const query = document.getElementById('searchInput').value.trim().toLowerCase();
+            const sort = document.getElementById('sortSelect').value;
+
+            let list = currentLots.filter(l =>
+                l.title.toLowerCase().includes(query) ||
+                l.description.toLowerCase().includes(query)
+            );
+
+            if (sort === 'ending') {
+                list.sort((a, b) => parseUtc(a.endTime) - parseUtc(b.endTime));
+            } else if (sort === 'priceAsc') {
+                list.sort((a, b) => a.currentPrice - b.currentPrice);
+            } else if (sort === 'priceDesc') {
+                list.sort((a, b) => b.currentPrice - a.currentPrice);
+            }
+
+            if (list.length === 0) {
+                container.innerHTML = `<div class="text-center py-5 text-muted">Лоты не найдены</div>`;
+                return;
+            }
+
+            container.innerHTML = list.map(lot => {
+                const isActive = lot.status === 'Active';
+                const badge = isActive
+                    ? `<span class="pill-live">● В торгах</span>`
+                    : `<span class="pill-closed">Закрыт</span>`;
+
+                const leaderBlock = lot.winnerUsername
+                    ? `<span class="shimmer-nick">${lot.winnerUsername}</span>`
+                    : `<span>Нет ставок</span>`;
+
+                const avatarLetter = (lot.sellerUsername || 'U')[0];
+
+                return `
+                    <div class="col-12 col-sm-6 col-lg-4 col-xl-3">
+                        <a href="/lot.html?id=${lot.id}" class="stream-card">
+                            <div class="thumb-wrap">
+                                <img src="${lot.imageUrl}" alt="${lot.title}" onerror="this.src='https://placehold.co/600x360/18181d/52525b?text=LOT'">
+                                ${badge}
+                                <span class="pill-timer" id="timer-${lot.id}">--:--:--</span>
+                            </div>
+                            <div class="meta-author">
+                                <div class="avatar-circle">${avatarLetter}</div>
+                                <span class="author-name">${lot.sellerUsername}</span>
+                            </div>
+                            <div class="card-heading">${lot.title}</div>
+                            <div class="card-sub">${lot.description}</div>
+                            <div class="card-stats">
+                                <div class="pixel-price">${formatMoney(lot.currentPrice)}</div>
+                                <div class="text-end">
+                                    <div>${isActive ? 'Лидер' : 'Победитель'}: ${leaderBlock}</div>
+                                </div>
+                            </div>
+                        </a>
+                    </div>`;
+            }).join('');
+
+            updateTimers();
+        }
+
+        function updateTimers() {
+            const now = new Date();
+            currentLots.forEach(lot => {
+                const el = document.getElementById(`timer-${lot.id}`);
+                if (!el) return;
+                if (lot.status !== 'Active') {
+                    el.textContent = '00:00:00';
+                    return;
+                }
+                const diff = Math.floor((parseUtc(lot.endTime) - now) / 1000);
+                if (diff <= 0) {
+                    el.textContent = '00:00:00';
+                    el.classList.add('timer-urgent');
+                    return;
+                }
+                const h = String(Math.floor(diff / 3600)).padStart(2, '0');
+                const m = String(Math.floor((diff % 3600) / 60)).padStart(2, '0');
+                const s = String(diff % 60).padStart(2, '0');
+                el.textContent = `${h}:${m}:${s}`;
+                if (diff < 60) el.classList.add('timer-urgent');
+                else el.classList.remove('timer-urgent');
+            });
+        }
+
+        async function createLot() {
+            const token = localStorage.getItem('token');
+            const errBox = document.getElementById('lotError');
+            errBox.classList.add('d-none');
+
+            const payload = {
+                title: document.getElementById('lotTitle').value.trim(),
+                description: document.getElementById('lotDesc').value.trim(),
+                imageUrl: document.getElementById('lotImg').value.trim(),
+                startPrice: Number(document.getElementById('lotStartPrice').value),
+                minBidStep: Number(document.getElementById('lotStep').value),
+                durationMinutes: Number(document.getElementById('lotDuration').value)
+            };
+
+            const res = await fetch('/api/lots', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': 'Bearer ' + token
+                },
+                body: JSON.stringify(payload)
+            });
+
+            if (!res.ok) {
+                errBox.textContent = await res.text();
+                errBox.classList.remove('d-none');
+                return;
+            }
+
+            bootstrap.Modal.getInstance(document.getElementById('createLotModal')).hide();
+            loadLots(currentFilter);
+        }
+
+        refreshUserPanel();
+        loadLots();
+        setInterval(updateTimers, 1000);
+    </script>
+</body>
+</html>

@@ -10,7 +10,7 @@ using AuctionRealTime.Hubs;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// 1. Подключаем PostgreSQL
+// Подключаем PostgreSQL
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")));
 
@@ -20,7 +20,7 @@ builder.Services.AddSingleton<IConnectionMultiplexer>(_ =>
 builder.Services.AddScoped<RedisBiddingService>();
 builder.Services.AddHostedService<AuctionWorker>();
 
-// 2. Настраиваем JWT-авторизацию
+// Настраиваем JWT-авторизацию
 var jwtKey = builder.Configuration["Jwt:Key"]!;
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
@@ -65,7 +65,7 @@ builder.Services.AddSwaggerGen(c =>
 
 var app = builder.Build();
 
-// 3. Автоматически наполняем базу начальными данными при старте
+// Автоматически наполняем базу начальными данными при старте
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -77,6 +77,9 @@ if (app.Environment.IsDevelopment())
     app.UseSwagger();
     app.UseSwaggerUI();
 }
+
+app.UseDefaultFiles();
+app.UseStaticFiles();
 
 app.UseAuthentication();
 app.UseAuthorization();
