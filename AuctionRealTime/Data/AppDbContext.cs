@@ -29,6 +29,7 @@ public class AppDbContext : DbContext
         // Настройка связей и точности цен для лотов
         modelBuilder.Entity<Lot>(entity =>
         {
+            entity.Property(l => l.MinPrice).HasPrecision(12, 2);
             entity.Property(l => l.StartPrice).HasPrecision(12, 2);
             entity.Property(l => l.MinBidStep).HasPrecision(12, 2);
             entity.Property(l => l.CurrentPrice).HasPrecision(12, 2);

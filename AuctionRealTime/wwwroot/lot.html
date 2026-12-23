@@ -285,9 +285,15 @@
             <!-- Левая колонка -->
             <div class="col-lg-7">
                 <div class="pixel-box overflow-hidden mb-4">
-                    <div style="background: #0e0e12; border-bottom: 1px solid #27272e; height: 420px; display: flex; align-items: center; justify-content: center; padding: 12px;">
-                        <img id="lotImg" src="" style="max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 4px;"
-                             onerror="this.src='https://placehold.co/800x450/131317/52525b?text=LOT'">
+                    <div style="background: #0e0e12; border-bottom: 1px solid #27272e; position: relative;">
+                        <div style="height: 420px; display: flex; align-items: center; justify-content: center; padding: 12px; position: relative;">
+                            <img id="lotImg" src="" style="max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 4px;"
+                                 onerror="this.src='https://placehold.co/800x450/131317/52525b?text=LOT'">
+                            <button id="prevImgBtn" onclick="changeImage(-1)" class="btn btn-dark btn-sm position-absolute start-0 ms-2 d-none" style="opacity:0.85; border: 1px solid #353542; font-size: 18px; line-height: 1; padding: 6px 12px;">‹</button>
+                            <button id="nextImgBtn" onclick="changeImage(1)" class="btn btn-dark btn-sm position-absolute end-0 me-2 d-none" style="opacity:0.85; border: 1px solid #353542; font-size: 18px; line-height: 1; padding: 6px 12px;">›</button>
+                            <span id="imgCounter" class="position-absolute bottom-0 end-0 m-2 px-2 py-1 small pixel-font d-none" style="background: rgba(17,17,20,0.85); border: 1px solid #353542; border-radius: 4px; color: #fff;">1 / 1</span>
+                        </div>
+                        <div id="thumbsRow" class="d-flex gap-2 px-3 pb-3 overflow-auto d-none"></div>
                     </div>
                     <div class="p-4">
                         <div class="d-flex justify-content-between align-items-center mb-2">
@@ -334,7 +340,7 @@
 
                     <div class="mb-3 mt-1">
                         <div class="small text-uppercase" style="color: var(--text-muted); font-size: 11px;">Текущая цена</div>
-                        <div id="currentPrice" class="big-pixel-price mt-1">0 ₽</div>
+                        <div id="currentPrice" class="big-pixel-price mt-1">0 BYN</div>
                     </div>
 
                     <div class="d-flex justify-content-between align-items-center mb-3 pb-3 border-bottom" style="border-color: #2b2b34 !important;">
@@ -350,13 +356,38 @@
 
                     <div id="bidAlert" class="alert py-2 px-3 small d-none"></div>
 
+                    <!-- Панель для голландского аукциона -->
+                    <div id="dutchControls" class="d-none">
+                        <div class="pixel-box p-3 mb-3" style="font-size: 13px;">
+                            <div class="d-flex justify-content-between mb-1">
+                                <span style="color: var(--text-muted);">Тип торгов:</span>
+                                <span class="fw-bold" style="color: #c4b5fd;">Голландский</span>
+                            </div>
+                            <div class="d-flex justify-content-between mb-1">
+                                <span style="color: var(--text-muted);">Шаг снижения:</span>
+                                <span class="fw-bold text-white" id="dutchStepInfo">—</span>
+                            </div>
+                            <div class="d-flex justify-content-between">
+                                <span style="color: var(--text-muted);">Минимум:</span>
+                                <span class="fw-bold" style="color: var(--accent-lime);" id="dutchMinInfo">—</span>
+                            </div>
+                        </div>
+
+                        <button id="dutchBuyBtn" class="btn-lime w-100 mb-2" onclick="buyDutchLot()">
+                            Купить сейчас
+                        </button>
+                        <div class="small text-center" style="color: var(--text-muted);">
+                            Первый нажавший кнопку мгновенно забирает лот по текущей цене.
+                        </div>
+                    </div>
+
                     <div id="biddingControls">
                         <button id="quickBidBtn" class="btn-lime w-100 mb-3" onclick="placeQuickBid()">
                             Сделать ставку
                         </button>
 
                         <div class="d-flex gap-2 mb-4">
-                            <input type="number" id="customBidInput" class="form-control dark-input" placeholder="Своя сумма (₽)">
+                            <input type="number" id="customBidInput" class="form-control dark-input" placeholder="Своя сумма (BYN)">
                             <button class="btn btn-outline-light btn-sm px-3 text-nowrap" onclick="placeCustomBid()">Поставить</button>
                         </div>
 
@@ -370,14 +401,13 @@
                                 Бот сам перебивает ставки минимальным шагом до лимита.
                             </p>
                             <div class="d-flex gap-2">
-                                <input type="number" id="autoBidLimit" class="form-control form-control-sm dark-input" placeholder="Лимит, ₽">
+                                <input type="number" id="autoBidLimit" class="form-control form-control-sm dark-input" placeholder="Лимит, BYN">
                                 <button class="btn-purple text-nowrap" onclick="enableAutoBid()">Включить</button>
                             </div>
                         </div>
                     </div>
                 </div>
 
-                <!-- Карточки системных фишек (в духе Chatterino+) -->
                 <div class="d-flex flex-column gap-2">
                     <div class="feature-chip">
                         <span class="text-muted">Атомарная проверка ставок</span>
@@ -399,12 +429,31 @@
         let endTimeUtc = null;
         let timerInterval = null;
 
+        let lotImages = [];
+        let currentImgIndex = 0;
+
+        function showImage(index) {
+            if (lotImages.length === 0) return;
+            currentImgIndex = (index + lotImages.length) % lotImages.length;
+            document.getElementById('lotImg').src = lotImages[currentImgIndex];
+            document.getElementById('imgCounter').textContent = `${currentImgIndex + 1} / ${lotImages.length}`;
+
+            document.querySelectorAll('.gallery-thumb').forEach((el, i) => {
+                el.style.borderColor = i === currentImgIndex ? '#8fd129' : '#2b2b34';
+                el.style.opacity = i === currentImgIndex ? '1' : '0.6';
+            });
+        }
+
+        function changeImage(delta) {
+            showImage(currentImgIndex + delta);
+        }
+
         function parseUtc(dateStr) {
             return new Date(dateStr.endsWith('Z') ? dateStr : dateStr + 'Z');
         }
 
         function formatMoney(val) {
-            return Number(val).toLocaleString('ru-RU') + ' ₽';
+            return Number(val).toLocaleString('ru-RU') + ' BYN';
         }
 
         function showAlert(msg, type = 'danger') {
@@ -442,13 +491,44 @@
             lotData = await res.json();
             endTimeUtc = parseUtc(lotData.endTime);
 
-            document.getElementById('lotImg').src = lotData.imageUrl;
+            lotImages = (lotData.imageUrl || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+            if (lotImages.length === 0) {
+                lotImages = ['https://placehold.co/800x450/131317/52525b?text=LOT'];
+            }
+
+            const hasMultiple = lotImages.length > 1;
+            document.getElementById('prevImgBtn').classList.toggle('d-none', !hasMultiple);
+            document.getElementById('nextImgBtn').classList.toggle('d-none', !hasMultiple);
+            document.getElementById('imgCounter').classList.toggle('d-none', !hasMultiple);
+
+            const thumbsRow = document.getElementById('thumbsRow');
+            if (hasMultiple) {
+                thumbsRow.classList.remove('d-none');
+                thumbsRow.innerHTML = lotImages.map((url, idx) => `
+        <img src="${url}" onclick="showImage(${idx})" class="gallery-thumb"
+             onerror="this.src='https://placehold.co/100x70/131317/52525b?text=IMG'"
+             style="width: 72px; height: 52px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 2px solid #2b2b34; transition: all 0.15s;">
+    `).join('');
+            } else {
+                thumbsRow.classList.add('d-none');
+            }
+            showImage(0);
             document.getElementById('lotTitle').textContent = lotData.title;
             document.getElementById('lotDesc').textContent = lotData.description;
             document.getElementById('lotSeller').textContent = lotData.sellerUsername;
 
             updatePriceAndLeader(lotData.currentPrice, lotData.winnerUsername);
             renderBidsHistory(lotData.bids);
+
+            if (lotData.type === 'Dutch') {
+                document.getElementById('cornerBadge').textContent = 'ГОЛЛАНДСКИЙ';
+                if (lotData.status === 'Active') {
+                    document.getElementById('biddingControls').classList.add('d-none');
+                    document.getElementById('dutchControls').classList.remove('d-none');
+                    document.getElementById('dutchStepInfo').textContent = `−${formatMoney(lotData.minBidStep)} каждые ${lotData.dropIntervalSeconds} сек`;
+                    document.getElementById('dutchMinInfo').textContent = formatMoney(lotData.minPrice);
+                }
+            }
 
             if (lotData.status !== 'Active') {
                 markFinishedUI(lotData.currentPrice, lotData.winnerUsername);
@@ -473,6 +553,8 @@
 
             const nextStep = price + lotData.minBidStep;
             document.getElementById('quickBidBtn').textContent = `Поставить ${formatMoney(nextStep)} (+${formatMoney(lotData.minBidStep)})`;
+            const dutchBtn = document.getElementById('dutchBuyBtn');
+            if (dutchBtn) dutchBtn.textContent = `Купить сейчас за ${formatMoney(price)}`;
         }
 
         function renderBidsHistory(bids) {
@@ -525,6 +607,7 @@
             document.getElementById('lotStatusBadge').style.color = '#a1a1aa';
             document.getElementById('lotStatusBadge').textContent = 'ЗАКРЫТ';
             document.getElementById('biddingControls').classList.add('d-none');
+            document.getElementById('dutchControls').classList.add('d-none');
 
             const banner = document.getElementById('finishedBanner');
             banner.textContent = winnerUsername
@@ -580,10 +663,29 @@
                 showAlert(await res.text());
             } else {
                 const data = await res.json();
-                showAlert(data.message, 'success');
+                showAlert(data.message, data.outbid ? 'warning' : 'success');
             }
         }
 
+        async function buyDutchLot() {
+            const token = localStorage.getItem('token');
+            if (!token) return showAlert('Сначала войдите в аккаунт на главной странице');
+
+            const res = await fetch('/api/bids/buy-dutch', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': 'Bearer ' + token
+                },
+                body: JSON.stringify({ lotId })
+            });
+
+            if (!res.ok) {
+                const text = await res.text();
+                try { showAlert(JSON.parse(text).message || text); }
+                catch { showAlert(text); }
+            }
+        }
         const connection = new signalR.HubConnectionBuilder()
             .withUrl('/hubs/auction')
             .withAutomaticReconnect()
@@ -613,6 +715,11 @@
             if (data.lotId !== lotId) return;
             markFinishedUI(data.finalPrice, data.winnerUsername);
             loadUserBadge();
+        });
+
+        connection.on('PriceDropped', data => {
+            if (data.lotId !== lotId) return;
+            updatePriceAndLeader(data.newPrice, null);
         });
 
         connection.onreconnected(() => connection.invoke('JoinLotRoom', lotId));

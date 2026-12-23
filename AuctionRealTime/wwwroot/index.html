@@ -561,14 +561,11 @@
                     <div id="authError" class="alert alert-danger py-2 small d-none"></div>
                     <div class="mb-3">
                         <label class="form-label small text-muted">Логин</label>
-                        <input type="text" id="authUsername" class="form-control" placeholder="vasya">
+                        <input type="text" id="authUsername" class="form-control" >
                     </div>
                     <div class="mb-3">
                         <label class="form-label small text-muted">Пароль</label>
-                        <input type="password" id="authPassword" class="form-control" placeholder="1234">
-                    </div>
-                    <div class="small p-2 rounded mb-3" style="background: #111114; border: 1px dashed #32323d; color: #8e8e9b;">
-                        Демо: <b class="text-white">vasya / 1234</b> и <b class="text-white">petya / 1234</b>
+                        <input type="password" id="authPassword" class="form-control" >
                     </div>
                     <div class="d-grid gap-2">
                         <button class="btn-purple w-100" onclick="submitAuth('login')">Войти</button>
@@ -590,29 +587,46 @@
                 <div class="modal-body p-4">
                     <div id="lotError" class="alert alert-danger py-2 small d-none"></div>
                     <div class="mb-3">
+                        <div class="mb-3">
+                            <label class="form-label small text-muted">Тип аукциона</label>
+                            <select id="lotType" class="form-control" onchange="toggleDutchFields()">
+                                <option value="English">Английский (повышение цены)</option>
+                                <option value="Dutch">Голландский (понижение цены)</option>
+                            </select>
+                        </div>
                         <label class="form-label small text-muted">Название товара</label>
-                        <input type="text" id="lotTitle" class="form-control" placeholder="Например: Клавиатура Keychron K2">
+                        <input type="text" id="lotTitle" class="form-control"
                     </div>
                     <div class="mb-3">
                         <label class="form-label small text-muted">Описание</label>
                         <textarea id="lotDesc" class="form-control" rows="2"></textarea>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label small text-muted">Ссылка на картинку (необязательно)</label>
-                        <input type="text" id="lotImg" class="form-control" placeholder="https://...">
+                        <label class="form-label small text-muted">Ссылки на картинки (каждую с новой строки, необязательно)</label>
+                        <textarea id="lotImg" class="form-control" rows="3"></textarea>
                     </div>
                     <div class="row g-2">
                         <div class="col-4">
-                            <label class="form-label small text-muted">Старт (₽)</label>
+                            <label class="form-label small text-muted">Старт (BYN)</label>
                             <input type="number" id="lotStartPrice" class="form-control" value="5000">
                         </div>
                         <div class="col-4">
-                            <label class="form-label small text-muted">Шаг (₽)</label>
+                            <label class="form-label small text-muted" id="stepLabel">Шаг (BYN)</label>
                             <input type="number" id="lotStep" class="form-control" value="500">
                         </div>
                         <div class="col-4">
                             <label class="form-label small text-muted">Минут</label>
                             <input type="number" id="lotDuration" class="form-control" value="3">
+                        </div>
+                    </div>
+                    <div class="row g-2 mt-1 d-none" id="dutchFields">
+                        <div class="col-6">
+                            <label class="form-label small text-muted">Мин. цена (BYN)</label>
+                            <input type="number" id="lotMinPrice" class="form-control" value="2000">
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small text-muted">Снижать каждые (сек)</label>
+                            <input type="number" id="lotDropInterval" class="form-control" value="10">
                         </div>
                     </div>
                 </div>
@@ -633,7 +647,7 @@
         }
 
         function formatMoney(val) {
-            return Number(val).toLocaleString('ru-RU') + ' ₽';
+            return Number(val).toLocaleString('ru-RU') + ' BYN';
         }
 
         async function refreshUserPanel() {
@@ -653,7 +667,7 @@
                 localStorage.setItem('userId', user.id);
 
                 panel.innerHTML = `
-                        <button class="btn-lime" data-bs-toggle="modal" data-bs-target="#createLotModal">+ Новый лот</button>
+                        <button class="btn-lime" data-bs-toggle="modal" data-bs-target="#createLotModal">+ Новый лот</button>   
                         <div class="balance-pill d-none d-md-flex">
                             <span class="text-muted">${user.username}</span>
                             <span class="balance-num">${formatMoney(user.balance)}</span>
@@ -736,8 +750,11 @@
 
             container.innerHTML = list.map(lot => {
                 const isActive = lot.status === 'Active';
+                const isDutch = lot.type === 'Dutch';
                 const badge = isActive
-                    ? `<span class="pill-live">● В торгах</span>`
+                    ? (isDutch
+                        ? `<span class="pill-live" style="background: #8942e5; color: #fff;">↓ Голландский</span>`
+                        : `<span class="pill-live">● В торгах</span>`)
                     : `<span class="pill-closed">Закрыт</span>`;
 
                 const leaderBlock = lot.winnerUsername
@@ -745,12 +762,13 @@
                     : `<span>Нет ставок</span>`;
 
                 const avatarLetter = (lot.sellerUsername || 'U')[0];
+                const firstImg = (lot.imageUrl || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)[0] || '';
 
                 return `
                     <div class="col-12 col-sm-6 col-lg-4 col-xl-3">
                         <a href="/lot.html?id=${lot.id}" class="stream-card">
                             <div class="thumb-wrap">
-                                <img src="${lot.imageUrl}" alt="${lot.title}" onerror="this.src='https://placehold.co/600x360/18181d/52525b?text=LOT'">
+                                <img src="${firstImg}" alt="${lot.title}" onerror="this.src='https://placehold.co/600x360/18181d/52525b?text=LOT'">
                                 ${badge}
                                 <span class="pill-timer" id="timer-${lot.id}">--:--:--</span>
                             </div>
@@ -802,13 +820,17 @@
             const errBox = document.getElementById('lotError');
             errBox.classList.add('d-none');
 
+            const lotType = document.getElementById('lotType').value;
             const payload = {
                 title: document.getElementById('lotTitle').value.trim(),
                 description: document.getElementById('lotDesc').value.trim(),
-                imageUrl: document.getElementById('lotImg').value.trim(),
+                imageUrl: document.getElementById('lotImg').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean).join('\n'),
                 startPrice: Number(document.getElementById('lotStartPrice').value),
                 minBidStep: Number(document.getElementById('lotStep').value),
-                durationMinutes: Number(document.getElementById('lotDuration').value)
+                durationMinutes: Number(document.getElementById('lotDuration').value),
+                type: lotType,
+                minPrice: lotType === 'Dutch' ? Number(document.getElementById('lotMinPrice').value) : null,
+                dropIntervalSeconds: lotType === 'Dutch' ? Number(document.getElementById('lotDropInterval').value) : null
             };
 
             const res = await fetch('/api/lots', {
@@ -833,6 +855,13 @@
         refreshUserPanel();
         loadLots();
         setInterval(updateTimers, 1000);
+
+        function toggleDutchFields() {
+            const isDutch = document.getElementById('lotType').value === 'Dutch';
+            document.getElementById('dutchFields').classList.toggle('d-none', !isDutch);
+            const stepLabel = document.getElementById('stepLabel');
+            if (stepLabel) stepLabel.textContent = isDutch ? 'Шаг снижения (BYN)' : 'Шаг (BYN)';
+        }
     </script>
 </body>
 </html>

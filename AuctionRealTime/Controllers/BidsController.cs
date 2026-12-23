@@ -1,4 +1,4 @@
-using System.Security.Claims;
+п»їusing System.Security.Claims;
 using AuctionRealTime.Data;
 using AuctionRealTime.Hubs;
 using AuctionRealTime.Models;
@@ -12,6 +12,7 @@ namespace AuctionRealTime.Controllers;
 
 public record PlaceBidRequest(Guid LotId, decimal Amount);
 public record SetAutoBidRequest(Guid LotId, decimal MaxLimit);
+public record BuyDutchRequest(Guid LotId);
 
 [ApiController]
 [Route("api/[controller]")]
@@ -32,12 +33,12 @@ public class BidsController : ControllerBase
         _hubContext = hubContext;
     }
 
-    // Обычная ручная ставка
+    // РћР±С‹С‡РЅР°СЏ СЂСѓС‡РЅР°СЏ СЃС‚Р°РІРєР°
     [HttpPost]
     public async Task<IActionResult> PlaceBid(PlaceBidRequest request)
     {
         var userIdStr = User.FindFirstValue(ClaimTypes.NameIdentifier);
-        var username = User.FindFirstValue(ClaimTypes.Name) ?? "Участник";
+        var username = User.FindFirstValue(ClaimTypes.Name) ?? "РЈС‡Р°СЃС‚РЅРёРє";
 
         if (!Guid.TryParse(userIdStr, out var userId))
             return Unauthorized();
@@ -47,14 +48,24 @@ public class BidsController : ControllerBase
             return Unauthorized();
 
         if (user.Balance < request.Amount)
-            return BadRequest("Недостаточно средств на балансе для такой ставки.");
+            return BadRequest("РќРµРґРѕСЃС‚Р°С‚РѕС‡РЅРѕ СЃСЂРµРґСЃС‚РІ РЅР° Р±Р°Р»Р°РЅСЃРµ РґР»СЏ С‚Р°РєРѕР№ СЃС‚Р°РІРєРё.");
 
         var lot = await _db.Lots.FirstOrDefaultAsync(l => l.Id == request.LotId);
         if (lot == null)
-            return NotFound("Лот не найден.");
+            return NotFound("Р›РѕС‚ РЅРµ РЅР°Р№РґРµРЅ.");
+
+        if (lot.Type == AuctionType.Dutch)
+            return BadRequest("Р”Р»СЏ РіРѕР»Р»Р°РЅРґСЃРєРѕРіРѕ Р°СѓРєС†РёРѕРЅР° РёСЃРїРѕР»СЊР·СѓР№С‚Рµ РєРЅРѕРїРєСѓ В«РљСѓРїРёС‚СЊ СЃРµР№С‡Р°СЃВ».");
+
+        if (lot.Status != LotStatus.Active || lot.EndTime <= DateTime.UtcNow)
+            return Conflict(new { message = "РўРѕСЂРіРё РїРѕ СЌС‚РѕРјСѓ Р»РѕС‚Сѓ СѓР¶Рµ Р·Р°РІРµСЂС€РµРЅС‹." });
 
         if (lot.SellerId == userId)
-            return BadRequest("Нельзя делать ставки на собственный лот.");
+            return BadRequest("РќРµР»СЊР·СЏ РґРµР»Р°С‚СЊ СЃС‚Р°РІРєРё РЅР° СЃРѕР±СЃС‚РІРµРЅРЅС‹Р№ Р»РѕС‚.");
+
+        // Р”СѓР±Р»РёСЂСѓСЋС‰Р°СЏ РїСЂРѕРІРµСЂРєР° Р»РёРґРµСЂР° РЅР° СѓСЂРѕРІРЅРµ Р‘Р” (РЅР° СЃР»СѓС‡Р°Р№ РїРµСЂРµР·Р°РїСѓСЃРєР° Redis)
+        if (lot.WinnerId == userId)
+            return Conflict(new { message = "Р’С‹ СѓР¶Рµ СЏРІР»СЏРµС‚РµСЃСЊ С‚РµРєСѓС‰РёРј Р»РёРґРµСЂРѕРј." });
 
         var result = await _redisService.PlaceBidAsync(lot, userId, username, request.Amount);
         if (!result.Success)
@@ -62,7 +73,7 @@ public class BidsController : ControllerBase
 
         await SaveAndBroadcastBidAsync(lot, userId, username, result, isAutoBid: false);
 
-        
+        // РџСЂРѕРІРµСЂСЏРµРј, РЅРµ РґРѕР»Р¶РµРЅ Р»Рё СЃСЂР°Р±РѕС‚Р°С‚СЊ С‡РµР№-С‚Рѕ РђРІС‚РѕР±РёРґРґРµСЂ
         await ProcessAutoBiddersAsync(lot);
 
         return Ok(new
@@ -75,7 +86,7 @@ public class BidsController : ControllerBase
         });
     }
 
-    // Настройка/включение Автобиддера
+    // РќР°СЃС‚СЂРѕР№РєР°/РІРєР»СЋС‡РµРЅРёРµ РђРІС‚РѕР±РёРґРґРµСЂР°
     [HttpPost("autobid")]
     public async Task<IActionResult> SetAutoBid(SetAutoBidRequest request)
     {
@@ -88,17 +99,24 @@ public class BidsController : ControllerBase
             return Unauthorized();
 
         if (user.Balance < request.MaxLimit)
-            return BadRequest("Лимит автобиддера превышает ваш баланс.");
+            return BadRequest("Р›РёРјРёС‚ Р°РІС‚РѕР±РёРґРґРµСЂР° РїСЂРµРІС‹С€Р°РµС‚ РІР°С€ Р±Р°Р»Р°РЅСЃ.");
 
         var lot = await _db.Lots.FirstOrDefaultAsync(l => l.Id == request.LotId);
         if (lot == null || lot.Status != LotStatus.Active || lot.EndTime <= DateTime.UtcNow)
-            return BadRequest("Лот не найден или торги уже завершены.");
+            return BadRequest("Р›РѕС‚ РЅРµ РЅР°Р№РґРµРЅ РёР»Рё С‚РѕСЂРіРё СѓР¶Рµ Р·Р°РІРµСЂС€РµРЅС‹.");
+
+        if (lot.Type == AuctionType.Dutch)
+            return BadRequest("РђРІС‚РѕР±РёРґРґРµСЂ РЅРµРґРѕСЃС‚СѓРїРµРЅ РґР»СЏ РіРѕР»Р»Р°РЅРґСЃРєРѕРіРѕ Р°СѓРєС†РёРѕРЅР°.");
 
         if (lot.SellerId == userId)
-            return BadRequest("Нельзя настроить автобиддер на собственный лот.");
+            return BadRequest("РќРµР»СЊР·СЏ РЅР°СЃС‚СЂРѕРёС‚СЊ Р°РІС‚РѕР±РёРґРґРµСЂ РЅР° СЃРѕР±СЃС‚РІРµРЅРЅС‹Р№ Р»РѕС‚.");
 
-        if (request.MaxLimit < lot.CurrentPrice + lot.MinBidStep)
-            return BadRequest($"Максимальный лимит должен быть не меньше {lot.CurrentPrice + lot.MinBidStep}.");
+        var minRequired = lot.CurrentPrice + lot.MinBidStep;
+        if (lot.WinnerId != userId && request.MaxLimit < minRequired)
+            return BadRequest($"РњР°РєСЃРёРјР°Р»СЊРЅС‹Р№ Р»РёРјРёС‚ РґРѕР»Р¶РµРЅ Р±С‹С‚СЊ РЅРµ РјРµРЅСЊС€Рµ {minRequired:N0} BYN.");
+
+        if (lot.WinnerId == userId && request.MaxLimit <= lot.CurrentPrice)
+            return BadRequest($"РњР°РєСЃРёРјР°Р»СЊРЅС‹Р№ Р»РёРјРёС‚ РґРѕР»Р¶РµРЅ Р±С‹С‚СЊ Р±РѕР»СЊС€Рµ С‚РµРєСѓС‰РµР№ С†РµРЅС‹ ({lot.CurrentPrice:N0} BYN).");
 
         var existing = await _db.AutoBidders
             .FirstOrDefaultAsync(a => a.LotId == lot.Id && a.UserId == userId);
@@ -122,18 +140,96 @@ public class BidsController : ControllerBase
 
         await _db.SaveChangesAsync();
 
-        // Если пользователь сейчас не лидер — бот сразу делает первую ставку
+        // РЎСЂР°Р·Сѓ РїСЂРѕРІРµСЂСЏРµРј Р±РѕСЂСЊР±Сѓ Р±РѕС‚РѕРІ
         await ProcessAutoBiddersAsync(lot);
 
-        return Ok(new { message = $"Автобиддер включен с лимитом {request.MaxLimit}" });
+        bool isWinning = lot.WinnerId == userId;
+        return Ok(new
+        {
+            outbid = !isWinning,
+            message = isWinning
+                ? $"РђРІС‚РѕР±РёРґРґРµСЂ Р°РєС‚РёРІРµРЅ (Р»РёРјРёС‚ {request.MaxLimit:N0} BYN). Р’С‹ СЃРµР№С‡Р°СЃ Р»РёРґРёСЂСѓРµС‚Рµ!"
+                : $"Р’Р°С€ Р»РёРјРёС‚ {request.MaxLimit:N0} BYN СЃСЂР°Р·Сѓ РїРµСЂРµР±РёС‚ РґСЂСѓРіРёРј Р°РІС‚РѕР±РёРґРґРµСЂРѕРј. РўРµРєСѓС‰Р°СЏ С†РµРЅР°: {lot.CurrentPrice:N0} BYN."
+        });
     }
 
-    // Внутренняя логика работы Автобиддера
+
+    // РњРіРЅРѕРІРµРЅРЅР°СЏ РїРѕРєСѓРїРєР° РґР»СЏ РіРѕР»Р»Р°РЅРґСЃРєРѕРіРѕ Р°СѓРєС†РёРѕРЅР°
+    [HttpPost("buy-dutch")]
+    public async Task<IActionResult> BuyDutch(BuyDutchRequest request)
+    {
+        var userIdStr = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        var username = User.FindFirstValue(ClaimTypes.Name) ?? "РЈС‡Р°СЃС‚РЅРёРє";
+
+        if (!Guid.TryParse(userIdStr, out var userId))
+            return Unauthorized();
+
+        var buyer = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId);
+        if (buyer == null)
+            return Unauthorized();
+
+        var lot = await _db.Lots.FirstOrDefaultAsync(l => l.Id == request.LotId);
+        if (lot == null)
+            return NotFound("Р›РѕС‚ РЅРµ РЅР°Р№РґРµРЅ.");
+
+        if (lot.Type != AuctionType.Dutch)
+            return BadRequest("Р­С‚РѕС‚ Р»РѕС‚ РЅРµ СЏРІР»СЏРµС‚СЃСЏ РіРѕР»Р»Р°РЅРґСЃРєРёРј Р°СѓРєС†РёРѕРЅРѕРј.");
+
+        if (lot.SellerId == userId)
+            return BadRequest("РќРµР»СЊР·СЏ РєСѓРїРёС‚СЊ СЃРѕР±СЃС‚РІРµРЅРЅС‹Р№ Р»РѕС‚.");
+
+        var result = await _redisService.BuyDutchLotAsync(lot, userId, username, buyer.Balance);
+        if (!result.Success)
+            return Conflict(new { message = result.ErrorMessage });
+
+        // Р¤РёРєСЃРёСЂСѓРµРј РїРѕРєСѓРїРєСѓ, Р·Р°РєСЂС‹РІР°РµРј Р»РѕС‚ Рё РїРµСЂРµРІРѕРґРёРј РІРёСЂС‚СѓР°Р»СЊРЅС‹Р№ Р±Р°Р»Р°РЅСЃ
+        var bid = new Bid
+        {
+            LotId = lot.Id,
+            UserId = userId,
+            Amount = result.SoldPrice,
+            IsAutoBid = false,
+            CreatedAt = DateTime.UtcNow
+        };
+        _db.Bids.Add(bid);
+
+        lot.CurrentPrice = result.SoldPrice;
+        lot.WinnerId = userId;
+        lot.Status = LotStatus.Finished;
+
+        buyer.Balance -= result.SoldPrice;
+        var seller = await _db.Users.FirstOrDefaultAsync(u => u.Id == lot.SellerId);
+        if (seller != null)
+            seller.Balance += result.SoldPrice;
+
+        await _db.SaveChangesAsync();
+
+        await _hubContext.Clients.Group(lot.Id.ToString()).SendAsync("BidPlaced", new
+        {
+            lotId = lot.Id,
+            newPrice = result.SoldPrice,
+            leaderUsername = username,
+            endTime = lot.EndTime,
+            wasExtended = false,
+            isAutoBid = false,
+            createdAt = bid.CreatedAt
+        });
+
+        await _hubContext.Clients.Group(lot.Id.ToString()).SendAsync("AuctionFinished", new
+        {
+            lotId = lot.Id,
+            finalPrice = result.SoldPrice,
+            winnerUsername = username
+        });
+
+        return Ok(new { lotId = lot.Id, soldPrice = result.SoldPrice, winnerUsername = username });
+    }
+
+    // Р’РЅСѓС‚СЂРµРЅРЅСЏСЏ Р»РѕРіРёРєР° Р±РѕСЂСЊР±С‹ РђРІС‚РѕР±РёРґРґРµСЂРѕРІ (РєР°Рє РЅР° eBay, РЅРѕ СЃ СѓС‡С‘С‚РѕРј СЂР°РІРµРЅСЃС‚РІР° Рё РЅРµРєСЂР°С‚РЅРѕРіРѕ С€Р°РіР°)
     private async Task ProcessAutoBiddersAsync(Lot lot)
     {
         if (lot.Status != LotStatus.Active) return;
 
-        // Находим активных ботов, готовых перебить текущую цену
         var challengers = await _db.AutoBidders
             .Include(a => a.User)
             .Where(a => a.LotId == lot.Id
@@ -149,7 +245,6 @@ public class BidsController : ControllerBase
         if (challengers.Count == 0)
             return;
 
-        // Проверяем, есть ли активный бот у текущего лидера
         var leaderBot = lot.WinnerId.HasValue
             ? await _db.AutoBidders
                 .Include(a => a.User)
@@ -158,7 +253,7 @@ public class BidsController : ControllerBase
 
         var topChallenger = challengers[0];
 
-        // Сценарий 1: У текущего лидера нет бота — претендент перебивает ровно на 1 шаг
+        // РЎС†РµРЅР°СЂРёР№ 1: РЈ С‚РµРєСѓС‰РµРіРѕ Р»РёРґРµСЂР° РЅРµС‚ Р±РѕС‚Р° вЂ” РїСЂРµС‚РµРЅРґРµРЅС‚ РїРµСЂРµР±РёРІР°РµС‚ РЅР° 1 С€Р°Рі
         if (leaderBot == null)
         {
             var nextAmount = lot.CurrentPrice + lot.MinBidStep;
@@ -166,46 +261,63 @@ public class BidsController : ControllerBase
             if (res.Success)
                 await SaveAndBroadcastBidAsync(lot, topChallenger.UserId, topChallenger.User.Username, res, isAutoBid: true);
         }
-        // Сценарий 2: Битва двух ботов! Победит тот, у кого больше лимит 
+        // РЎС†РµРЅР°СЂРёР№ 2: Р’СЃС‚СЂРµС‡Р° РґРІСѓС… Р°РІС‚РѕР±РёРґРґРµСЂРѕРІ
         else
         {
-            bool challengerWins = topChallenger.MaxLimit > leaderBot.MaxLimit
-                || (topChallenger.MaxLimit == leaderBot.MaxLimit && topChallenger.CreatedAt < leaderBot.CreatedAt);
+            bool challengerWins = topChallenger.MaxLimit > leaderBot.MaxLimit;
 
             if (challengerWins)
             {
-                
-                var winningAmount = Math.Min(topChallenger.MaxLimit, leaderBot.MaxLimit + lot.MinBidStep);
-                if (winningAmount < lot.CurrentPrice + lot.MinBidStep)
-                    winningAmount = lot.CurrentPrice + lot.MinBidStep;
-
-                var res = await _redisService.PlaceBidAsync(lot, topChallenger.UserId, topChallenger.User!.Username, winningAmount);
-                if (res.Success)
+                // 1) РџСЂРµС‚РµРЅРґРµРЅС‚ РїРµСЂРµР±РёРІР°РµС‚ С‚РµРєСѓС‰СѓСЋ С†РµРЅСѓ РЅР° 1 С€Р°Рі
+                var firstStep = lot.CurrentPrice + lot.MinBidStep;
+                var chFirst = await _redisService.PlaceBidAsync(lot, topChallenger.UserId, topChallenger.User!.Username, firstStep);
+                if (chFirst.Success)
                 {
-                    leaderBot.IsActive = false; 
-                    await SaveAndBroadcastBidAsync(lot, topChallenger.UserId, topChallenger.User.Username, res, isAutoBid: true);
+                    await SaveAndBroadcastBidAsync(lot, topChallenger.UserId, topChallenger.User.Username, chFirst, isAutoBid: true);
+
+                    // 2) РЎС‚Р°СЂС‹Р№ Р±РѕС‚ РґРѕС…РѕРґРёС‚ РґРѕ СЃРІРѕРµРіРѕ РјР°РєСЃРёРјСѓРјР° (РѕСЃС‚Р°РІР»СЏСЏ РјРёРЅРёРјСѓРј 1 С€Р°Рі РїРѕР±РµРґРёС‚РµР»СЋ)
+                    var oldBotCap = Math.Min(leaderBot.MaxLimit, topChallenger.MaxLimit - lot.MinBidStep);
+                    if (oldBotCap >= lot.CurrentPrice + lot.MinBidStep)
+                    {
+                        var ldRes = await _redisService.PlaceBidAsync(lot, leaderBot.UserId, leaderBot.User!.Username, oldBotCap);
+                        if (ldRes.Success)
+                        {
+                            await SaveAndBroadcastBidAsync(lot, leaderBot.UserId, leaderBot.User.Username, ldRes, isAutoBid: true);
+
+                            // 3) РќРѕРІС‹Р№ Р±РѕС‚ С„РёРєСЃРёСЂСѓРµС‚ РїРѕР±РµРґСѓ СЂРѕРІРЅРѕ РЅР° 1 С€Р°Рі РІС‹С€Рµ СЃС‚Р°СЂРѕРіРѕ
+                            var winAmount = Math.Min(topChallenger.MaxLimit, lot.CurrentPrice + lot.MinBidStep);
+                            var chWin = await _redisService.PlaceBidAsync(lot, topChallenger.UserId, topChallenger.User.Username, winAmount);
+                            if (chWin.Success)
+                                await SaveAndBroadcastBidAsync(lot, topChallenger.UserId, topChallenger.User.Username, chWin, isAutoBid: true);
+                        }
+                    }
+
+                    leaderBot.IsActive = false;
                 }
             }
             else
             {
-                
-                var chRes = await _redisService.PlaceBidAsync(lot, topChallenger.UserId, topChallenger.User!.Username, topChallenger.MaxLimit);
-                if (chRes.Success)
+                // РЎС‚Р°СЂС‹Р№ Р±РѕС‚ СЃРёР»СЊРЅРµРµ РёР»Рё Р»РёРјРёС‚С‹ СЂР°РІРЅС‹ (РєС‚Рѕ СЂР°РЅСЊС€Рµ РІРєР»СЋС‡РёР» вЂ” С‚РѕС‚ РїРѕР±РµР¶РґР°РµС‚)
+                var chCap = Math.Min(topChallenger.MaxLimit, leaderBot.MaxLimit - lot.MinBidStep);
+                if (chCap >= lot.CurrentPrice + lot.MinBidStep)
                 {
-                    await SaveAndBroadcastBidAsync(lot, topChallenger.UserId, topChallenger.User.Username, chRes, isAutoBid: true);
-
-                    var counterAmount = Math.Min(leaderBot.MaxLimit, topChallenger.MaxLimit + lot.MinBidStep);
-                    var ldRes = await _redisService.PlaceBidAsync(lot, leaderBot.UserId, leaderBot.User!.Username, counterAmount);
-                    if (ldRes.Success)
+                    var chRes = await _redisService.PlaceBidAsync(lot, topChallenger.UserId, topChallenger.User!.Username, chCap);
+                    if (chRes.Success)
                     {
-                        topChallenger.IsActive = false; 
-                        await SaveAndBroadcastBidAsync(lot, leaderBot.UserId, leaderBot.User.Username, ldRes, isAutoBid: true);
+                        await SaveAndBroadcastBidAsync(lot, topChallenger.UserId, topChallenger.User.Username, chRes, isAutoBid: true);
+
+                        var counterAmount = Math.Min(leaderBot.MaxLimit, lot.CurrentPrice + lot.MinBidStep);
+                        var ldRes = await _redisService.PlaceBidAsync(lot, leaderBot.UserId, leaderBot.User!.Username, counterAmount);
+                        if (ldRes.Success)
+                            await SaveAndBroadcastBidAsync(lot, leaderBot.UserId, leaderBot.User.Username, ldRes, isAutoBid: true);
                     }
                 }
+
+                topChallenger.IsActive = false;
             }
         }
 
-        // Отключаем всех ботов, чей лимит уже меньше следующей минимальной ставки
+        // РћС‚РєР»СЋС‡Р°РµРј РІСЃРµС… Р±РѕС‚РѕРІ, Сѓ РєРѕС‚РѕСЂС‹С… Р»РёРјРёС‚ СѓР¶Рµ РјРµРЅСЊС€Рµ СЃР»РµРґСѓСЋС‰РµР№ РјРёРЅРёРјР°Р»СЊРЅРѕР№ СЃС‚Р°РІРєРё
         var outbidBots = await _db.AutoBidders
             .Where(a => a.LotId == lot.Id && a.IsActive && a.MaxLimit < lot.CurrentPrice + lot.MinBidStep)
             .ToListAsync();

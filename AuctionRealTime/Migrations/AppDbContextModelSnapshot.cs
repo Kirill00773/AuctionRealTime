@@ -101,6 +101,9 @@ namespace AuctionRealTime.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<int?>("DropIntervalSeconds")
+                        .HasColumnType("integer");
+
                     b.Property<DateTime>("EndTime")
                         .HasColumnType("timestamp with time zone");
 
@@ -109,6 +112,10 @@ namespace AuctionRealTime.Migrations
                         .HasColumnType("text");
 
                     b.Property<decimal>("MinBidStep")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
+                    b.Property<decimal?>("MinPrice")
                         .HasPrecision(12, 2)
                         .HasColumnType("numeric(12,2)");
 
@@ -128,6 +135,9 @@ namespace AuctionRealTime.Migrations
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("integer");
 
                     b.Property<Guid?>("WinnerId")
                         .HasColumnType("uuid");

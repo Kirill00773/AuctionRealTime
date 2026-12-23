@@ -13,17 +13,22 @@ public record CreateLotRequest(
     string ImageUrl,
     decimal StartPrice,
     decimal MinBidStep,
-    int DurationMinutes
+    int DurationMinutes,
+    string? Type = "English",
+    decimal? MinPrice = null,
+    int? DropIntervalSeconds = null
 );
 
-// Краткая карточка лота для каталога
 public record LotDto(
     Guid Id,
     string Title,
     string Description,
     string ImageUrl,
+    string Type,
     decimal StartPrice,
     decimal MinBidStep,
+    decimal? MinPrice,
+    int? DropIntervalSeconds,
     decimal CurrentPrice,
     string Status,
     DateTime EndTime,

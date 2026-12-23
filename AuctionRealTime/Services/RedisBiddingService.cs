@@ -12,11 +12,17 @@ public record BidPlacementResult(
     bool WasExtended
 );
 
+public record DutchBuyResult(
+    bool Success,
+    string? ErrorMessage,
+    decimal SoldPrice
+);
+
 public class RedisBiddingService
 {
     private readonly IDatabase _redis;
 
-    // Lua-скрипт для атомарной проверки и фиксации ставки внутри Redis
+    // Lua-скрипт для обычного (английского) аукциона
     private const string BidLuaScript = @"
         local status = redis.call('HGET', KEYS[1], 'status')
         if status ~= 'Active' then
@@ -43,12 +49,10 @@ public class RedisBiddingService
             return {0, 'Ставка должна быть не меньше ' .. tostring(minRequired)}
         end
 
-        -- Фиксируем новую ставку и лидера
         redis.call('HSET', KEYS[1], 'price', ARGV[1])
         redis.call('HSET', KEYS[1], 'leaderId', ARGV[2])
         redis.call('HSET', KEYS[1], 'leaderName', ARGV[3])
 
-        -- Анти-снайпинг: если до конца меньше 30 сек, продлеваем на 30 сек
         local extended = 0
         if (endTime - now) < tonumber(ARGV[5]) then
             endTime = now + tonumber(ARGV[6])
@@ -59,12 +63,37 @@ public class RedisBiddingService
         return {1, tostring(bidAmount), tostring(endTime), extended}
     ";
 
+    // Lua-скрипт для мгновенной покупки в голландском аукционе
+    private const string DutchBuyLuaScript = @"
+        local status = redis.call('HGET', KEYS[1], 'status')
+        if status ~= 'Active' then
+            return {0, 'Лот уже куплен или завершён'}
+        end
+
+        local endTime = tonumber(redis.call('HGET', KEYS[1], 'endTimeUnix'))
+        local now = tonumber(ARGV[3])
+        if now >= endTime then
+            return {0, 'Время торгов по лоту уже истекло'}
+        end
+
+        local currentPrice = tonumber(redis.call('HGET', KEYS[1], 'price'))
+        local userBalance = tonumber(ARGV[4])
+        if userBalance < currentPrice then
+            return {0, 'Недостаточно средств на балансе для покупки'}
+        end
+
+        redis.call('HSET', KEYS[1], 'status', 'Finished')
+        redis.call('HSET', KEYS[1], 'leaderId', ARGV[1])
+        redis.call('HSET', KEYS[1], 'leaderName', ARGV[2])
+
+        return {1, tostring(currentPrice)}
+    ";
+
     public RedisBiddingService(IConnectionMultiplexer redis)
     {
         _redis = redis.GetDatabase();
     }
 
-    // Загружаем данные лота в оперативную память Redis, если их там ещё нет
     public async Task EnsureLotInitializedAsync(Lot lot)
     {
         var key = $"lot:{lot.Id}";
@@ -84,7 +113,6 @@ public class RedisBiddingService
         });
     }
 
-    // Попытка сделать ставку через атомарный Lua-скрипт
     public async Task<BidPlacementResult> PlaceBidAsync(Lot lot, Guid userId, string username, decimal amount)
     {
         await EnsureLotInitializedAsync(lot);
@@ -101,20 +129,16 @@ public class RedisBiddingService
                 userId.ToString(),
                 username,
                 nowUnix,
-                30, // Порог анти-снайпинга: 30 секунд
-                30  // Продление: +30 секунд
+                30,
+                30
             });
 
         var arr = (RedisResult[]?)result;
         if (arr == null || arr.Length < 2)
             return new BidPlacementResult(false, "Внутренняя ошибка Redis", lot.CurrentPrice, lot.EndTime, false);
 
-        int success = (int)arr[0];
-        if (success == 0)
-        {
-            string errorMsg = (string?)arr[1] ?? "Ошибка при размещении ставки";
-            return new BidPlacementResult(false, errorMsg, lot.CurrentPrice, lot.EndTime, false);
-        }
+        if ((int)arr[0] == 0)
+            return new BidPlacementResult(false, (string?)arr[1] ?? "Ошибка при размещении ставки", lot.CurrentPrice, lot.EndTime, false);
 
         decimal newPrice = decimal.Parse((string)arr[1]!, CultureInfo.InvariantCulture);
         long newEndUnix = long.Parse((string)arr[2]!);
@@ -124,7 +148,43 @@ public class RedisBiddingService
         return new BidPlacementResult(true, null, newPrice, newEndTimeUtc, wasExtended);
     }
 
-    // Получить актуального лидера и состояние из Redis
+    // Атомарная покупка голландского лота
+    public async Task<DutchBuyResult> BuyDutchLotAsync(Lot lot, Guid userId, string username, decimal userBalance)
+    {
+        await EnsureLotInitializedAsync(lot);
+
+        var key = $"lot:{lot.Id}";
+        var nowUnix = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+
+        var result = await _redis.ScriptEvaluateAsync(
+            DutchBuyLuaScript,
+            new RedisKey[] { key },
+            new RedisValue[]
+            {
+                userId.ToString(),
+                username,
+                nowUnix,
+                userBalance.ToString(CultureInfo.InvariantCulture)
+            });
+
+        var arr = (RedisResult[]?)result;
+        if (arr == null || arr.Length < 2)
+            return new DutchBuyResult(false, "Внутренняя ошибка Redis", lot.CurrentPrice);
+
+        if ((int)arr[0] == 0)
+            return new DutchBuyResult(false, (string?)arr[1] ?? "Не удалось купить лот", lot.CurrentPrice);
+
+        decimal soldPrice = decimal.Parse((string)arr[1]!, CultureInfo.InvariantCulture);
+        return new DutchBuyResult(true, null, soldPrice);
+    }
+
+    // Обновление сниженной цены голландского лота в Redis
+    public async Task SetLotPriceAsync(Lot lot, decimal newPrice)
+    {
+        await EnsureLotInitializedAsync(lot);
+        await _redis.HashSetAsync($"lot:{lot.Id}", "price", newPrice.ToString(CultureInfo.InvariantCulture));
+    }
+
     public async Task<(decimal Price, string? LeaderId, string? LeaderName, DateTime? EndTime)> GetLotStateAsync(Guid lotId)
     {
         var key = $"lot:{lotId}";
@@ -144,13 +204,10 @@ public class RedisBiddingService
         return (price, leaderId, leaderName, endTime);
     }
 
-    // Закрыть лот в Redis
     public async Task MarkLotFinishedAsync(Guid lotId)
     {
         var key = $"lot:{lotId}";
         if (await _redis.KeyExistsAsync(key))
-        {
             await _redis.HashSetAsync(key, "status", "Finished");
-        }
     }
 }

@@ -37,8 +37,11 @@ public class LotsController : ControllerBase
                 l.Title,
                 l.Description,
                 l.ImageUrl,
+                l.Type.ToString(),
                 l.StartPrice,
                 l.MinBidStep,
+                l.MinPrice,
+                l.DropIntervalSeconds,
                 l.CurrentPrice,
                 l.Status.ToString(),
                 l.EndTime,
@@ -68,8 +71,11 @@ public class LotsController : ControllerBase
             lot.Title,
             lot.Description,
             lot.ImageUrl,
+            Type = lot.Type.ToString(),
             lot.StartPrice,
             lot.MinBidStep,
+            lot.MinPrice,
+            lot.DropIntervalSeconds,
             lot.CurrentPrice,
             Status = lot.Status.ToString(),
             lot.EndTime,
@@ -96,6 +102,19 @@ public class LotsController : ControllerBase
         if (request.StartPrice <= 0 || request.MinBidStep <= 0 || request.DurationMinutes <= 0)
             return BadRequest("Цена, шаг ставки и длительность должны быть больше нуля.");
 
+        var auctionType = Enum.TryParse<AuctionType>(request.Type, true, out var parsedType)
+            ? parsedType
+            : AuctionType.English;
+
+        if (auctionType == AuctionType.Dutch)
+        {
+            if (!request.MinPrice.HasValue || request.MinPrice.Value <= 0 || request.MinPrice.Value >= request.StartPrice)
+                return BadRequest("Минимальная цена должна быть больше нуля и меньше стартовой.");
+
+            if (!request.DropIntervalSeconds.HasValue || request.DropIntervalSeconds.Value < 1)
+                return BadRequest("Интервал снижения цены должен быть не менее 1 секунды.");
+        }
+
         var lot = new Lot
         {
             Title = request.Title,
@@ -103,9 +122,12 @@ public class LotsController : ControllerBase
             ImageUrl = string.IsNullOrWhiteSpace(request.ImageUrl)
                 ? "https://placehold.co/600x400/334155/ffffff?text=Lot"
                 : request.ImageUrl,
+            Type = auctionType,
             StartPrice = request.StartPrice,
             CurrentPrice = request.StartPrice,
             MinBidStep = request.MinBidStep,
+            MinPrice = auctionType == AuctionType.Dutch ? request.MinPrice : null,
+            DropIntervalSeconds = auctionType == AuctionType.Dutch ? request.DropIntervalSeconds : null,
             SellerId = userId,
             StartTime = DateTime.UtcNow,
             EndTime = DateTime.UtcNow.AddMinutes(request.DurationMinutes)
@@ -114,6 +136,6 @@ public class LotsController : ControllerBase
         _db.Lots.Add(lot);
         await _db.SaveChangesAsync();
 
-        return Ok(new { lot.Id, lot.Title });
+        return Ok(new { lot.Id, lot.Title, Type = lot.Type.ToString() });
     }
 }

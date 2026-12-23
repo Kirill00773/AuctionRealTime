@@ -53,6 +53,29 @@ public class AuctionWorker : BackgroundService
             var redisState = await redisService.GetLotStateAsync(lot.Id);
             var actualEndTime = redisState.EndTime ?? lot.EndTime;
 
+            // Если это голландский аукцион и торги ещё идут — снижаем цену по расписанию
+            if (now < actualEndTime && lot.Type == AuctionType.Dutch && lot.MinPrice.HasValue && lot.DropIntervalSeconds is > 0)
+            {
+                var elapsedSeconds = (now - DateTime.SpecifyKind(lot.StartTime, DateTimeKind.Utc)).TotalSeconds;
+                var stepsPassed = Math.Max(0, (int)Math.Floor(elapsedSeconds / lot.DropIntervalSeconds.Value));
+                var targetPrice = Math.Max(lot.MinPrice.Value, lot.StartPrice - stepsPassed * lot.MinBidStep);
+
+                if (targetPrice < lot.CurrentPrice)
+                {
+                    lot.CurrentPrice = targetPrice;
+                    await db.SaveChangesAsync(ct);
+                    await redisService.SetLotPriceAsync(lot, targetPrice);
+
+                    await hubContext.Clients.Group(lot.Id.ToString()).SendAsync("PriceDropped", new
+                    {
+                        lotId = lot.Id,
+                        newPrice = targetPrice
+                    }, ct);
+
+                    _logger.LogInformation("Голландский лот {Title}: цена снижена до {Price}", lot.Title, targetPrice);
+                }
+            }
+
             if (now >= actualEndTime)
             {
                 lot.Status = LotStatus.Finished;

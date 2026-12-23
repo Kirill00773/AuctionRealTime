@@ -6,6 +6,13 @@ public enum LotStatus
     Finished
 }
 
+
+public enum AuctionType
+{
+    English, 
+    Dutch    
+}
+
 public class Lot
 {
     public Guid Id { get; set; } = Guid.NewGuid();
@@ -13,8 +20,11 @@ public class Lot
     public string Description { get; set; } = string.Empty;
     public string ImageUrl { get; set; } = string.Empty;
 
+    public AuctionType Type { get; set; } = AuctionType.English;
     public decimal StartPrice { get; set; }
-    public decimal MinBidStep { get; set; }
+    public decimal MinBidStep { get; set; }          
+    public decimal? MinPrice { get; set; }          
+    public int? DropIntervalSeconds { get; set; }   
     public decimal CurrentPrice { get; set; }
 
     public LotStatus Status { get; set; } = LotStatus.Active;
